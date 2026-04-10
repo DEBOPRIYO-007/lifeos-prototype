@@ -1,4 +1,6 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
+
+type Mode = "idle" | "study" | "rest" | "focus";
 
 interface Message {
   id: number;
@@ -7,27 +9,118 @@ interface Message {
   timestamp: Date;
 }
 
-type Command = "study" | "rest" | "focus";
-
-const RESPONSES: Record<Command | "unknown", string> = {
-  study: "✔ Study Mode Activated — Notifications silenced. Focus timer armed. Stay sharp.",
-  rest: "✔ Rest Mode Activated — Systems easing. Step away. You've earned it.",
-  focus: "⚡ Focus Mode Enabled — All distractions neutralized. Deep work initiated.",
-  unknown: "⚠ Unrecognized command. Use the quick-action interface or type a known directive.",
+const MODE_CONFIG: Record<Mode, {
+  label: string;
+  overlay: string;
+  bg: string;
+  accent: string;
+  glow: string;
+  response: string;
+}> = {
+  idle: {
+    label: "Standby",
+    overlay: "",
+    bg: "linear-gradient(160deg, #070b12 0%, #050810 100%)",
+    accent: "rgba(34,211,238,1)",
+    glow: "0 0 20px rgba(34,211,238,0.8), 0 0 40px rgba(34,211,238,0.4)",
+    response: "",
+  },
+  study: {
+    label: "Study Mode",
+    overlay: "Focus Environment Enabled",
+    bg: "linear-gradient(160deg, #04080f 0%, #060a14 50%, #050912 100%)",
+    accent: "rgba(34,211,238,1)",
+    glow: "0 0 20px rgba(34,211,238,0.8), 0 0 40px rgba(34,211,238,0.4)",
+    response: "✔ Study Mode Activated — Notifications silenced. Focus timer armed. Stay sharp.",
+  },
+  rest: {
+    label: "Rest Mode",
+    overlay: "Recovery Mode — Relax",
+    bg: "linear-gradient(160deg, #100a06 0%, #140c08 50%, #0f0905 100%)",
+    accent: "rgba(251,146,60,1)",
+    glow: "0 0 20px rgba(251,146,60,0.8), 0 0 40px rgba(251,146,60,0.4)",
+    response: "✔ Rest Mode Activated — Systems easing. Step away. You've earned it.",
+  },
+  focus: {
+    label: "Focus Mode",
+    overlay: "Deep Focus Activated",
+    bg: "linear-gradient(160deg, #06040f 0%, #080512 50%, #070410 100%)",
+    accent: "rgba(167,139,250,1)",
+    glow: "0 0 20px rgba(167,139,250,0.8), 0 0 40px rgba(167,139,250,0.4)",
+    response: "⚡ Focus Mode Enabled — All distractions neutralized. Deep work initiated.",
+  },
 };
 
 function getTimestamp(date: Date) {
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-function TypingIndicator() {
+function useLiveClock() {
+  const [time, setTime] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setTime(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return time;
+}
+
+function playTone(mode: Mode) {
+  try {
+    const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    const freqs: Record<Mode, number[]> = {
+      idle: [440],
+      study: [528, 660],
+      rest: [396, 528],
+      focus: [639, 741],
+    };
+
+    osc.type = "sine";
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.08, ctx.currentTime + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
+
+    const tones = freqs[mode];
+    tones.forEach((freq, i) => {
+      setTimeout(() => {
+        const o2 = ctx.createOscillator();
+        const g2 = ctx.createGain();
+        o2.connect(g2);
+        g2.connect(ctx.destination);
+        o2.type = "sine";
+        o2.frequency.setValueAtTime(freq, ctx.currentTime);
+        g2.gain.setValueAtTime(0, ctx.currentTime);
+        g2.gain.linearRampToValueAtTime(0.06, ctx.currentTime + 0.04);
+        g2.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+        o2.start(ctx.currentTime);
+        o2.stop(ctx.currentTime + 0.6);
+      }, i * 120);
+    });
+
+    osc.frequency.setValueAtTime(tones[0], ctx.currentTime);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.8);
+  } catch {
+    // Audio not available
+  }
+}
+
+function TypingIndicator({ accent }: { accent: string }) {
   return (
     <div className="flex items-center gap-1.5 px-4 py-3">
       {[0, 1, 2].map((i) => (
         <span
           key={i}
-          className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce"
-          style={{ animationDelay: `${i * 0.15}s`, animationDuration: "0.8s" }}
+          className="w-1.5 h-1.5 rounded-full animate-bounce"
+          style={{
+            backgroundColor: accent,
+            animationDelay: `${i * 0.15}s`,
+            animationDuration: "0.8s",
+          }}
         />
       ))}
     </div>
@@ -35,6 +128,7 @@ function TypingIndicator() {
 }
 
 export default function App() {
+  const [mode, setMode] = useState<Mode>("idle");
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 0,
@@ -45,11 +139,22 @@ export default function App() {
   ]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+  const [showOverlay, setShowOverlay] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const clock = useLiveClock();
+  const cfg = MODE_CONFIG[mode];
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
+
+  const activateMode = useCallback((newMode: Mode) => {
+    if (newMode === mode) return;
+    setMode(newMode);
+    playTone(newMode);
+    setShowOverlay(true);
+    setTimeout(() => setShowOverlay(false), 2200);
+  }, [mode]);
 
   function sendMessage(text: string) {
     const trimmed = text.trim();
@@ -67,228 +172,342 @@ export default function App() {
     setIsTyping(true);
 
     const lower = trimmed.toLowerCase();
-    const responseKey: Command | "unknown" =
-      lower === "study" || lower === "study mode"
-        ? "study"
-        : lower === "rest" || lower === "rest mode"
-          ? "rest"
-          : lower === "focus" || lower === "focus mode"
-            ? "focus"
-            : "unknown";
+    let detectedMode: Mode = "idle";
+    let responseText = "⚠ Unrecognized command. Use the quick-action buttons or type a known directive.";
+
+    if (lower === "study" || lower === "study mode") {
+      detectedMode = "study";
+      responseText = MODE_CONFIG.study.response;
+    } else if (lower === "rest" || lower === "rest mode") {
+      detectedMode = "rest";
+      responseText = MODE_CONFIG.rest.response;
+    } else if (lower === "focus" || lower === "focus mode") {
+      detectedMode = "focus";
+      responseText = MODE_CONFIG.focus.response;
+    }
+
+    if (detectedMode !== "idle") activateMode(detectedMode);
 
     setTimeout(() => {
       setIsTyping(false);
-      const aiMsg: Message = {
-        id: Date.now() + 1,
-        text: RESPONSES[responseKey],
-        sender: "ai",
-        timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, aiMsg]);
-    }, 1200);
+      setMessages((prev) => [
+        ...prev,
+        { id: Date.now() + 1, text: responseText, sender: "ai", timestamp: new Date() },
+      ]);
+    }, 1300);
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      sendMessage(input);
-    }
+    if (e.key === "Enter") { e.preventDefault(); sendMessage(input); }
   }
 
+  const accentRgb = mode === "rest" ? "251,146,60" : mode === "focus" ? "167,139,250" : "34,211,238";
+  const accentColor = cfg.accent;
+  const dimChat = mode === "study";
+  const warmTint = mode === "rest";
+  const focusPulse = mode === "focus";
+
   return (
-    <div className="min-h-screen bg-[#070b12] flex flex-col items-center justify-center p-4 font-sans">
+    <div
+      className="min-h-screen flex flex-col items-center justify-center p-4 font-sans"
+      style={{
+        background: cfg.bg,
+        transition: "background 1.2s ease",
+      }}
+    >
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
-
         * { box-sizing: border-box; }
 
-        .glow-text {
-          text-shadow: 0 0 20px rgba(34,211,238,0.8), 0 0 40px rgba(34,211,238,0.4);
-        }
-        .glow-border {
-          box-shadow: 0 0 0 1px rgba(34,211,238,0.3), 0 0 20px rgba(34,211,238,0.08), inset 0 0 20px rgba(34,211,238,0.02);
-        }
-        .glow-badge {
-          box-shadow: 0 0 8px rgba(34,211,238,0.6), 0 0 20px rgba(34,211,238,0.3);
-        }
-        .glow-button {
-          box-shadow: 0 0 12px rgba(34,211,238,0.25);
-          transition: all 0.2s ease;
-        }
-        .glow-button:hover {
-          box-shadow: 0 0 20px rgba(34,211,238,0.5), 0 0 40px rgba(34,211,238,0.2);
-          transform: translateY(-1px);
-        }
-        .glow-button:active {
-          transform: translateY(0px);
-        }
+        .glow-text { text-shadow: ${cfg.glow}; transition: text-shadow 1s ease; }
+
         .glass-bubble-ai {
-          background: linear-gradient(135deg, rgba(14,26,46,0.9) 0%, rgba(10,20,36,0.95) 100%);
-          border: 1px solid rgba(34,211,238,0.2);
-          box-shadow: 0 4px 24px rgba(0,0,0,0.4), inset 0 1px 0 rgba(34,211,238,0.1);
+          background: ${warmTint
+            ? "linear-gradient(135deg,rgba(30,18,10,0.92),rgba(24,14,8,0.97))"
+            : focusPulse
+              ? "linear-gradient(135deg,rgba(18,10,30,0.92),rgba(12,8,24,0.97))"
+              : "linear-gradient(135deg,rgba(14,26,46,0.92),rgba(10,20,36,0.97))"
+          };
+          border: 1px solid rgba(${accentRgb},0.2);
+          box-shadow: 0 4px 24px rgba(0,0,0,0.4), inset 0 1px 0 rgba(${accentRgb},0.1);
           backdrop-filter: blur(12px);
+          transition: background 1s ease, border-color 1s ease, box-shadow 1s ease;
         }
         .glass-bubble-user {
-          background: linear-gradient(135deg, rgba(34,211,238,0.12) 0%, rgba(56,189,248,0.08) 100%);
-          border: 1px solid rgba(34,211,238,0.3);
-          box-shadow: 0 4px 24px rgba(0,0,0,0.3), inset 0 1px 0 rgba(34,211,238,0.15);
+          background: linear-gradient(135deg,rgba(${accentRgb},0.12),rgba(${accentRgb},0.06));
+          border: 1px solid rgba(${accentRgb},0.3);
+          box-shadow: 0 4px 24px rgba(0,0,0,0.3), inset 0 1px 0 rgba(${accentRgb},0.15);
           backdrop-filter: blur(12px);
+          transition: background 1s ease, border-color 1s ease;
         }
         .container-glass {
-          background: linear-gradient(160deg, rgba(10,18,30,0.97) 0%, rgba(7,11,18,0.99) 100%);
-          border: 1px solid rgba(34,211,238,0.15);
-          box-shadow: 0 0 0 1px rgba(34,211,238,0.05), 0 25px 60px rgba(0,0,0,0.6), 0 0 80px rgba(34,211,238,0.04);
+          background: ${warmTint
+            ? "linear-gradient(160deg,rgba(22,12,6,0.97),rgba(14,8,4,0.99))"
+            : focusPulse
+              ? "linear-gradient(160deg,rgba(12,8,22,0.97),rgba(8,5,16,0.99))"
+              : "linear-gradient(160deg,rgba(10,18,30,0.97),rgba(7,11,18,0.99))"
+          };
+          border: 1px solid rgba(${accentRgb},0.15);
+          box-shadow: 0 0 0 1px rgba(${accentRgb},0.05), 0 25px 60px rgba(0,0,0,0.6), 0 0 80px rgba(${accentRgb},0.04);
           backdrop-filter: blur(20px);
+          transition: background 1.2s ease, border-color 1s ease, box-shadow 1s ease;
+        }
+        .sysbar {
+          background: ${warmTint
+            ? "linear-gradient(90deg,rgba(22,12,6,0.95),rgba(18,10,4,0.95))"
+            : focusPulse
+              ? "linear-gradient(90deg,rgba(12,8,22,0.95),rgba(10,5,18,0.95))"
+              : "linear-gradient(90deg,rgba(8,14,24,0.95),rgba(6,10,18,0.95))"
+          };
+          border-bottom: 1px solid rgba(${accentRgb},0.12);
+          transition: background 1.2s ease, border-color 1s ease;
         }
         .input-glass {
-          background: rgba(10,20,36,0.8);
-          border: 1px solid rgba(34,211,238,0.2);
-          transition: border-color 0.2s ease, box-shadow 0.2s ease;
+          background: rgba(${accentRgb},0.04);
+          border: 1px solid rgba(${accentRgb},0.2);
+          transition: border-color 0.2s ease, box-shadow 0.2s ease, background 1s ease;
+          color: rgba(${accentRgb},0.95);
         }
+        .input-glass::placeholder { color: rgba(${accentRgb},0.25); }
         .input-glass:focus {
           outline: none;
-          border-color: rgba(34,211,238,0.5);
-          box-shadow: 0 0 0 3px rgba(34,211,238,0.08), 0 0 20px rgba(34,211,238,0.1);
+          border-color: rgba(${accentRgb},0.5);
+          box-shadow: 0 0 0 3px rgba(${accentRgb},0.08), 0 0 20px rgba(${accentRgb},0.1);
         }
         .send-btn {
-          background: linear-gradient(135deg, rgba(34,211,238,0.9) 0%, rgba(56,189,248,0.9) 100%);
+          background: rgba(${accentRgb},0.9);
           transition: all 0.2s ease;
+          color: #070b12;
+          font-weight: 600;
         }
-        .send-btn:hover {
-          background: linear-gradient(135deg, rgba(34,211,238,1) 0%, rgba(56,189,248,1) 100%);
-          box-shadow: 0 0 20px rgba(34,211,238,0.4), 0 0 40px rgba(34,211,238,0.15);
+        .send-btn:hover:not(:disabled) {
+          background: rgba(${accentRgb},1);
+          box-shadow: 0 0 20px rgba(${accentRgb},0.4), 0 0 40px rgba(${accentRgb},0.15);
           transform: translateY(-1px);
         }
-        .send-btn:disabled {
-          opacity: 0.4;
-          cursor: not-allowed;
-          transform: none;
-          box-shadow: none;
+        .send-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+        .quick-btn {
+          border: 1px solid rgba(${accentRgb},0.25);
+          background: rgba(${accentRgb},0.04);
+          color: rgba(${accentRgb},0.8);
+          transition: all 0.25s ease, background 1s ease, border-color 1s ease, color 1s ease;
+          font-family: 'JetBrains Mono', monospace;
         }
+        .quick-btn:hover:not(:disabled) {
+          background: rgba(${accentRgb},0.1);
+          border-color: rgba(${accentRgb},0.5);
+          box-shadow: 0 0 16px rgba(${accentRgb},0.2);
+          transform: translateY(-1px);
+        }
+        .quick-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+        .quick-btn.active-mode {
+          background: rgba(${accentRgb},0.15);
+          border-color: rgba(${accentRgb},0.6);
+          box-shadow: 0 0 16px rgba(${accentRgb},0.25);
+          color: rgba(${accentRgb},1);
+        }
+
         .pulse-dot {
           animation: pulse-dot 2s ease-in-out infinite;
+          background-color: ${accentColor};
+          box-shadow: 0 0 6px ${accentColor};
+          transition: background-color 1s ease, box-shadow 1s ease;
         }
         @keyframes pulse-dot {
-          0%, 100% { opacity: 1; box-shadow: 0 0 6px rgba(34,211,238,0.8); }
-          50% { opacity: 0.4; box-shadow: 0 0 2px rgba(34,211,238,0.3); }
+          0%,100% { opacity:1; }
+          50% { opacity:0.35; }
         }
-        .scan-line {
-          background: linear-gradient(90deg, transparent 0%, rgba(34,211,238,0.06) 50%, transparent 100%);
-          animation: scan 4s ease-in-out infinite;
+
+        @keyframes focusPulse {
+          0%,100% { box-shadow: 0 0 0 1px rgba(${accentRgb},0.05), 0 25px 60px rgba(0,0,0,0.6), 0 0 80px rgba(${accentRgb},0.04); }
+          50% { box-shadow: 0 0 0 1px rgba(${accentRgb},0.1), 0 25px 60px rgba(0,0,0,0.6), 0 0 120px rgba(${accentRgb},0.15); }
         }
-        @keyframes scan {
-          0% { transform: translateY(-100%); opacity: 0; }
-          10% { opacity: 1; }
-          90% { opacity: 1; }
-          100% { transform: translateY(2000%); opacity: 0; }
+        ${focusPulse ? ".container-glass { animation: focusPulse 2.5s ease-in-out infinite; }" : ""}
+
+        .dim-overlay {
+          position: absolute; inset: 0;
+          background: rgba(0,0,0,0.18);
+          pointer-events: none;
+          backdrop-filter: blur(0.5px);
+          transition: opacity 0.6s ease;
         }
-        .message-enter {
-          animation: messageIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+
+        .mode-overlay {
+          position: fixed; inset: 0;
+          display: flex; align-items: center; justify-content: center;
+          z-index: 50; pointer-events: none;
         }
-        @keyframes messageIn {
-          from { opacity: 0; transform: translateY(12px) scale(0.96); }
-          to { opacity: 1; transform: translateY(0) scale(1); }
+        .mode-overlay-badge {
+          padding: 14px 36px;
+          border-radius: 100px;
+          border: 1px solid rgba(${accentRgb},0.4);
+          background: rgba(${warmTint ? "22,12,6" : focusPulse ? "12,8,22" : "8,18,32"},0.9);
+          box-shadow: 0 0 40px rgba(${accentRgb},0.3), 0 0 80px rgba(${accentRgb},0.1);
+          color: rgba(${accentRgb},1);
+          font-size: 15px;
+          font-weight: 500;
+          letter-spacing: 0.08em;
+          font-family: 'JetBrains Mono', monospace;
+          backdrop-filter: blur(20px);
+          animation: overlayIn 0.4s cubic-bezier(0.34,1.56,0.64,1) forwards;
         }
-        .header-enter {
-          animation: fadeDown 0.6s ease forwards;
+        @keyframes overlayIn {
+          from { opacity:0; transform: scale(0.85) translateY(8px); }
+          to { opacity:1; transform: scale(1) translateY(0); }
         }
-        @keyframes fadeDown {
-          from { opacity: 0; transform: translateY(-10px); }
-          to { opacity: 1; transform: translateY(0); }
+        .overlay-fade-out {
+          animation: overlayOut 0.5s ease forwards !important;
         }
-        .scrollbar-thin::-webkit-scrollbar { width: 4px; }
-        .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
-        .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(34,211,238,0.2); border-radius: 2px; }
-        .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: rgba(34,211,238,0.4); }
+        @keyframes overlayOut {
+          from { opacity:1; transform: scale(1) translateY(0); }
+          to { opacity:0; transform: scale(0.92) translateY(-6px); }
+        }
+
+        .message-enter { animation: msgIn 0.35s cubic-bezier(0.34,1.56,0.64,1) forwards; }
+        @keyframes msgIn {
+          from { opacity:0; transform: translateY(10px) scale(0.97); }
+          to { opacity:1; transform: translateY(0) scale(1); }
+        }
+
+        .scrollbar-thin::-webkit-scrollbar { width:4px; }
+        .scrollbar-thin::-webkit-scrollbar-track { background:transparent; }
+        .scrollbar-thin::-webkit-scrollbar-thumb { background:rgba(${accentRgb},0.2); border-radius:2px; }
+        .scrollbar-thin::-webkit-scrollbar-thumb:hover { background:rgba(${accentRgb},0.4); }
+
+        .header-glow {
+          font-size: 48px;
+          font-weight: 600;
+          letter-spacing: -0.02em;
+          color: ${accentColor};
+          text-shadow: ${cfg.glow};
+          transition: color 1s ease, text-shadow 1s ease;
+        }
+
+        .mode-badge {
+          color: rgba(${accentRgb},0.7);
+          transition: color 1s ease;
+        }
+        .accent-text {
+          color: rgba(${accentRgb},0.7);
+          transition: color 1s ease;
+        }
+        .accent-text-bright {
+          color: rgba(${accentRgb},0.9);
+          transition: color 1s ease;
+        }
+        .border-accent {
+          border-color: rgba(${accentRgb},0.1);
+          transition: border-color 1s ease;
+        }
       `}</style>
 
-      <div className="w-full max-w-2xl flex flex-col gap-5 header-enter">
+      {showOverlay && cfg.overlay && (
+        <div className="mode-overlay">
+          <div className="mode-overlay-badge">{cfg.overlay}</div>
+        </div>
+      )}
+
+      <div className="w-full max-w-2xl flex flex-col gap-5">
         <div className="text-center">
           <div className="flex items-center justify-center gap-2 mb-1">
-            <span
-              className="w-2 h-2 rounded-full bg-cyan-400 pulse-dot glow-badge"
-            />
-            <span className="text-xs tracking-widest uppercase text-cyan-400 font-medium" style={{ fontFamily: "'JetBrains Mono', monospace", letterSpacing: "0.2em" }}>
+            <span className="w-2 h-2 rounded-full pulse-dot" />
+            <span className="text-xs tracking-widest uppercase accent-text" style={{ fontFamily: "'JetBrains Mono',monospace", letterSpacing: "0.2em" }}>
               System Active
             </span>
           </div>
-          <h1
-            className="text-5xl font-semibold tracking-tight text-cyan-400 glow-text"
-            style={{ fontFamily: "'Inter', sans-serif" }}
-          >
+          <h1 className="header-glow" style={{ fontFamily: "'Inter',sans-serif" }}>
             LifeOS
           </h1>
-          <p className="mt-1.5 text-sm text-cyan-400/50 tracking-widest uppercase" style={{ fontFamily: "'JetBrains Mono', monospace", letterSpacing: "0.15em" }}>
+          <p className="mt-1.5 text-sm tracking-widest uppercase" style={{ fontFamily: "'JetBrains Mono',monospace", letterSpacing: "0.15em", color: `rgba(${accentRgb},0.35)`, transition: "color 1s ease" }}>
             Control your digital world
           </p>
         </div>
 
         <div className="rounded-2xl container-glass overflow-hidden relative">
-          <div className="absolute inset-0 pointer-events-none overflow-hidden">
-            <div className="scan-line absolute w-full h-8" />
-          </div>
-
           <div
-            className="h-[420px] overflow-y-auto p-5 flex flex-col gap-4 scrollbar-thin"
+            className="sysbar flex items-center justify-between px-5 py-2.5"
           >
-            {messages.map((msg, idx) => (
-              <div
-                key={msg.id}
-                className={`flex flex-col gap-1 message-enter ${msg.sender === "user" ? "items-end" : "items-start"}`}
-                style={{ animationDelay: `${idx === 0 ? 0 : 0}ms` }}
+            <div className="flex items-center gap-2">
+              <span className="w-1.5 h-1.5 rounded-full pulse-dot" />
+              <span
+                className="text-[11px] font-medium tracking-widest uppercase accent-text-bright"
+                style={{ fontFamily: "'JetBrains Mono',monospace", letterSpacing: "0.18em" }}
               >
-                <div className="flex items-center gap-2 px-1">
-                  {msg.sender === "ai" && (
-                    <span className="text-[10px] text-cyan-400/60 font-medium tracking-wider uppercase" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-                      LIFEOS
-                    </span>
-                  )}
-                  <span className="text-[10px] text-white/25" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-                    {getTimestamp(msg.timestamp)}
-                  </span>
-                  {msg.sender === "user" && (
-                    <span className="text-[10px] text-cyan-400/60 font-medium tracking-wider uppercase" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-                      YOU
-                    </span>
-                  )}
-                </div>
-                <div
-                  className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                    msg.sender === "ai"
-                      ? "glass-bubble-ai text-cyan-100/90 rounded-tl-sm"
-                      : "glass-bubble-user text-cyan-100 rounded-tr-sm"
-                  }`}
-                >
-                  {msg.text}
-                </div>
-              </div>
-            ))}
-
-            {isTyping && (
-              <div className="flex flex-col items-start gap-1 message-enter">
-                <span className="text-[10px] text-cyan-400/60 font-medium tracking-wider uppercase px-1" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-                  LIFEOS
-                </span>
-                <div className="glass-bubble-ai rounded-2xl rounded-tl-sm">
-                  <TypingIndicator />
-                </div>
-              </div>
-            )}
-
-            <div ref={messagesEndRef} />
+                {cfg.label}
+              </span>
+            </div>
+            <span
+              className="text-[11px] accent-text"
+              style={{ fontFamily: "'JetBrains Mono',monospace" }}
+            >
+              {clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+            </span>
           </div>
 
-          <div className="border-t border-cyan-400/10 p-4 flex flex-col gap-3">
-            <div className="flex gap-2">
-              {(["Study Mode", "Rest Mode", "Focus Mode"] as const).map((label) => (
-                <button
-                  key={label}
-                  onClick={() => sendMessage(label.toLowerCase().replace(" mode", ""))}
-                  disabled={isTyping}
-                  className="flex-1 rounded-lg py-2 text-xs font-medium text-cyan-400 border border-cyan-400/25 glow-button disabled:opacity-30 disabled:cursor-not-allowed"
-                  style={{ background: "rgba(34,211,238,0.04)", fontFamily: "'JetBrains Mono', monospace" }}
+          <div className="relative">
+            {dimChat && <div className="dim-overlay" />}
+            <div
+              className="h-[400px] overflow-y-auto p-5 flex flex-col gap-4 scrollbar-thin"
+              style={{ filter: dimChat ? "blur(0px)" : "none", transition: "filter 0.6s ease" }}
+            >
+              {messages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col gap-1 message-enter ${msg.sender === "user" ? "items-end" : "items-start"}`}
                 >
-                  {label}
+                  <div className="flex items-center gap-2 px-1">
+                    {msg.sender === "ai" && (
+                      <span className="text-[10px] font-medium tracking-wider uppercase accent-text-bright" style={{ fontFamily: "'JetBrains Mono',monospace" }}>
+                        LIFEOS
+                      </span>
+                    )}
+                    <span className="text-[10px]" style={{ color: `rgba(${accentRgb},0.25)`, fontFamily: "'JetBrains Mono',monospace", transition: "color 1s ease" }}>
+                      {getTimestamp(msg.timestamp)}
+                    </span>
+                    {msg.sender === "user" && (
+                      <span className="text-[10px] font-medium tracking-wider uppercase accent-text-bright" style={{ fontFamily: "'JetBrains Mono',monospace" }}>
+                        YOU
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                      msg.sender === "ai" ? "glass-bubble-ai rounded-tl-sm" : "glass-bubble-user rounded-tr-sm"
+                    }`}
+                    style={{ color: `rgba(${accentRgb},0.88)`, transition: "color 1s ease" }}
+                  >
+                    {msg.text}
+                  </div>
+                </div>
+              ))}
+
+              {isTyping && (
+                <div className="flex flex-col items-start gap-1 message-enter">
+                  <span className="text-[10px] font-medium tracking-wider uppercase accent-text-bright px-1" style={{ fontFamily: "'JetBrains Mono',monospace" }}>
+                    LIFEOS
+                  </span>
+                  <div className="glass-bubble-ai rounded-2xl rounded-tl-sm">
+                    <TypingIndicator accent={accentColor} />
+                  </div>
+                </div>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+          </div>
+
+          <div className="border-t border-accent p-4 flex flex-col gap-3">
+            <div className="flex gap-2">
+              {(["study", "rest", "focus"] as Mode[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => {
+                    activateMode(m);
+                    sendMessage(m);
+                  }}
+                  disabled={isTyping}
+                  className={`quick-btn flex-1 rounded-lg py-2 text-xs font-medium ${mode === m ? "active-mode" : ""}`}
+                >
+                  {m === "study" ? "Study Mode" : m === "rest" ? "Rest Mode" : "Focus Mode"}
                 </button>
               ))}
             </div>
@@ -301,13 +520,13 @@ export default function App() {
                 onKeyDown={handleKeyDown}
                 placeholder="Enter directive..."
                 disabled={isTyping}
-                className="flex-1 rounded-xl px-4 py-2.5 text-sm text-cyan-100 placeholder:text-cyan-400/25 input-glass disabled:opacity-40"
-                style={{ fontFamily: "'Inter', sans-serif" }}
+                className="flex-1 rounded-xl px-4 py-2.5 text-sm input-glass disabled:opacity-40"
+                style={{ fontFamily: "'Inter',sans-serif" }}
               />
               <button
                 onClick={() => sendMessage(input)}
                 disabled={isTyping || !input.trim()}
-                className="send-btn rounded-xl px-5 py-2.5 text-sm font-semibold text-[#070b12]"
+                className="send-btn rounded-xl px-5 py-2.5 text-sm"
               >
                 Send
               </button>
