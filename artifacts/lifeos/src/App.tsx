@@ -553,6 +553,15 @@ export default function App() {
               ))}
             </div>
 
+            {isListening && (
+              <div className="flex items-center gap-2 px-1" style={{ animation: "msgIn 0.3s ease forwards" }}>
+                <span className="w-1.5 h-1.5 rounded-full animate-ping" style={{ backgroundColor: accentColor }} />
+                <span className="text-xs tracking-widest" style={{ color: accentColor, fontFamily: "'JetBrains Mono',monospace", opacity: 0.8 }}>
+                  Listening...
+                </span>
+              </div>
+            )}
+
             <div className="flex gap-2">
               <input
                 type="text"
@@ -560,25 +569,30 @@ export default function App() {
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="Enter directive..."
-                disabled={isTyping}
+                disabled={isTyping || isListening}
                 className="flex-1 rounded-xl px-4 py-2.5 text-sm input-glass disabled:opacity-40"
                 style={{ fontFamily: "'Inter',sans-serif" }}
               />
               <button
                 onClick={() => {
-                  const w = window as unknown as { SpeechRecognition?: new () => { lang: string; start(): void; onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null; onerror: (() => void) | null }; webkitSpeechRecognition?: new () => { lang: string; start(): void; onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null; onerror: (() => void) | null } };
+                  const w = window as unknown as { SpeechRecognition?: new () => { lang: string; start(): void; onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null; onerror: (() => void) | null; onend: (() => void) | null }; webkitSpeechRecognition?: new () => { lang: string; start(): void; onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null; onerror: (() => void) | null; onend: (() => void) | null } };
                   const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
                   if (!SR) { alert("Speech recognition is not supported in this browser."); return; }
                   const r = new SR();
                   r.lang = "en-US";
-                  r.onresult = (e) => alert(`You said: "${e.results[0][0].transcript}"`);
-                  r.onerror = () => alert("Could not recognize speech. Please try again.");
+                  setIsListening(true);
+                  r.onresult = (e) => { setIsListening(false); alert(`You said: "${e.results[0][0].transcript}"`); };
+                  r.onerror = () => { setIsListening(false); alert("Could not recognize speech. Please try again."); };
+                  r.onend = () => setIsListening(false);
                   r.start();
                 }}
                 disabled={isTyping || isListening}
                 title="Voice input"
-                className="mic-btn rounded-xl px-3.5 py-2.5 text-sm disabled:opacity-30"
-                style={{ color: accentColor }}
+                className="mic-btn rounded-xl px-3.5 py-2.5 text-sm"
+                style={{
+                  color: accentColor,
+                  ...(isListening ? { boxShadow: `0 0 16px rgba(${accentRgb},0.6), 0 0 32px rgba(${accentRgb},0.25)`, borderColor: `rgba(${accentRgb},0.6)`, background: `rgba(${accentRgb},0.15)` } : {}),
+                }}
               >
                 {isListening ? (
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
