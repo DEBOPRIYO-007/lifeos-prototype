@@ -16,6 +16,10 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
 
+## Artifacts
+
+- **LifeOS** (`artifacts/lifeos`): Dark-themed chat interface web app. Frontend-only React + Vite app with command-based responses ("study", "tired"). No backend needed.
+
 ## Key Commands
 
 - `pnpm run typecheck` — full typecheck across all packages
