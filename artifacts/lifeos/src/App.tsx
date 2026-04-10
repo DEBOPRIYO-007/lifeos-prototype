@@ -565,7 +565,7 @@ export default function App() {
                 style={{ fontFamily: "'Inter',sans-serif" }}
               />
               <button
-                onClick={startListening}
+                onClick={() => { alert("Mic clicked"); startListening(); }}
                 disabled={isTyping || isListening}
                 title="Voice input"
                 className="mic-btn rounded-xl px-3.5 py-2.5 text-sm disabled:opacity-30"
