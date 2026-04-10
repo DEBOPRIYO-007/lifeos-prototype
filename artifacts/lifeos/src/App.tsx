@@ -139,6 +139,7 @@ export default function App() {
   ]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [showOverlay, setShowOverlay] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -159,7 +160,7 @@ export default function App() {
 
   function sendMessage(text: string) {
     const trimmed = text.trim();
-    if (!trimmed || isTyping) return;
+    if (!trimmed || isTyping || isAnalyzing) return;
 
     const userMsg: Message = {
       id: Date.now(),
@@ -170,7 +171,7 @@ export default function App() {
 
     setMessages((prev) => [...prev, userMsg]);
     setInput("");
-    setIsTyping(true);
+    setIsAnalyzing(true);
 
     const lower = trimmed.toLowerCase();
     let detectedMode: Mode = "idle";
@@ -190,12 +191,16 @@ export default function App() {
     if (detectedMode !== "idle") activateMode(detectedMode);
 
     setTimeout(() => {
-      setIsTyping(false);
-      setMessages((prev) => [
-        ...prev,
-        { id: Date.now() + 1, text: responseText, sender: "ai", timestamp: new Date() },
-      ]);
-    }, 1300);
+      setIsAnalyzing(false);
+      setIsTyping(true);
+      setTimeout(() => {
+        setIsTyping(false);
+        setMessages((prev) => [
+          ...prev,
+          { id: Date.now() + 1, text: responseText, sender: "ai", timestamp: new Date() },
+        ]);
+      }, 1000);
+    }, 800);
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -522,6 +527,18 @@ export default function App() {
                 </div>
               ))}
 
+              {isAnalyzing && (
+                <div className="flex flex-col items-start gap-1 message-enter">
+                  <span className="text-[10px] font-medium tracking-wider uppercase accent-text-bright px-1" style={{ fontFamily: "'JetBrains Mono',monospace" }}>
+                    LIFEOS
+                  </span>
+                  <div className="glass-bubble-ai rounded-2xl rounded-tl-sm px-4 py-3 text-xs flex items-center gap-2" style={{ color: accentColor, fontFamily: "'JetBrains Mono',monospace", opacity: 0.8 }}>
+                    <span className="w-1.5 h-1.5 rounded-full animate-ping inline-block" style={{ backgroundColor: accentColor }} />
+                    Analyzing...
+                  </div>
+                </div>
+              )}
+
               {isTyping && (
                 <div className="flex flex-col items-start gap-1 message-enter">
                   <span className="text-[10px] font-medium tracking-wider uppercase accent-text-bright px-1" style={{ fontFamily: "'JetBrains Mono',monospace" }}>
@@ -581,8 +598,8 @@ export default function App() {
                   const r = new SR();
                   r.lang = "en-US";
                   setIsListening(true);
-                  r.onresult = (e) => { setIsListening(false); alert(`You said: "${e.results[0][0].transcript}"`); };
-                  r.onerror = () => { setIsListening(false); alert("Could not recognize speech. Please try again."); };
+                  r.onresult = (e) => { setIsListening(false); sendMessage(e.results[0][0].transcript.trim()); };
+                  r.onerror = () => { setIsListening(false); };
                   r.onend = () => setIsListening(false);
                   r.start();
                 }}
