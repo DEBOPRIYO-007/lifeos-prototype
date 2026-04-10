@@ -139,6 +139,37 @@ const ENGLISH_COMMANDS: Record<string, Mode> = {
   focus: "focus", "focus mode": "focus",
 };
 
+function getAIResponse(input: string): string {
+  const lower = input.toLowerCase();
+  if (lower.includes("hello") || lower.includes("hi") || lower.includes("hey") || lower.includes("नमस्ते"))
+    return "◈ LifeOS online. Awaiting your directive.";
+  if (lower.includes("help") || lower.includes("?") || lower.includes("commands"))
+    return "◈ Available commands: Study · Rest · Focus. Hindi input supported.";
+  if (lower.includes("status") || lower.includes("check") || lower.includes("system"))
+    return "◈ All systems nominal. Cognitive load: balanced.";
+  if (lower.includes("time") || lower.includes("clock"))
+    return `◈ System clock synchronized — ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
+  if (lower.includes("who") || lower.includes("what are you") || lower.includes("name"))
+    return "◈ LifeOS — Adaptive cognitive environment. Built for peak performance.";
+  if (lower.includes("thank") || lower.includes("thanks") || lower.includes("धन्यवाद"))
+    return "◈ Acknowledged. Standing by for next directive.";
+  if (lower.includes("good") || lower.includes("great") || lower.includes("nice") || lower.includes("wow"))
+    return "◈ Optimizing parameters. Proceed when ready.";
+  if (lower.includes("ready") || lower.includes("start") || lower.includes("begin") || lower.includes("go"))
+    return "◈ Systems primed. Select a mode to initialize.";
+  if (lower.includes("stop") || lower.includes("exit") || lower.includes("quit") || lower.includes("end"))
+    return "◈ Directive noted. Sustaining ambient standby.";
+
+  const fallbacks = [
+    "◈ Input logged. Command not in active registry.",
+    "◈ Signal received. Expanding command database.",
+    "◈ Pattern noted. Future module pending.",
+    "◈ Unresolved directive. System flagged for update.",
+    "◈ Command acknowledged. Mapping incomplete.",
+  ];
+  return fallbacks[Math.floor(Math.random() * fallbacks.length)];
+}
+
 function detectVoiceInput(transcript: string): { command: string; displayText: string } {
   const t = transcript.trim();
   const tLower = t.toLowerCase();
@@ -201,17 +232,19 @@ export default function App() {
 
     const lower = trimmed.toLowerCase();
     let detectedMode: Mode = "idle";
-    let responseText = "Command not mapped. System ready for future expansion.";
+    let responseText = "";
 
-    if (lower === "study" || lower === "study mode" || trimmed.includes("पढ़ाई")) {
+    if (lower.includes("study") || lower.includes("start study") || lower.includes("begin study") || trimmed.includes("पढ़ाई")) {
       detectedMode = "study";
       responseText = MODE_CONFIG.study.response;
-    } else if (lower === "rest" || lower === "rest mode" || trimmed.includes("आराम")) {
+    } else if (lower.includes("rest") || lower.includes("relax") || lower.includes("take rest") || trimmed.includes("आराम")) {
       detectedMode = "rest";
       responseText = MODE_CONFIG.rest.response;
-    } else if (lower === "focus" || lower === "focus mode" || trimmed.includes("ध्यान")) {
+    } else if (lower.includes("focus") || lower.includes("deep focus") || trimmed.includes("ध्यान")) {
       detectedMode = "focus";
       responseText = MODE_CONFIG.focus.response;
+    } else {
+      responseText = getAIResponse(trimmed);
     }
 
     if (detectedMode !== "idle") activateMode(detectedMode);
