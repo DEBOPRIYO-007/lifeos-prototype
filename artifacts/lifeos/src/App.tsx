@@ -127,6 +127,32 @@ function TypingIndicator({ accent }: { accent: string }) {
   );
 }
 
+const HINDI_COMMANDS: Record<string, Mode> = {
+  "पढ़ाई": "study",
+  "आराम": "rest",
+  "ध्यान": "focus",
+};
+const MODE_LABELS: Record<string, string> = { study: "Study Mode", rest: "Rest Mode", focus: "Focus Mode" };
+const ENGLISH_COMMANDS: Record<string, Mode> = {
+  study: "study", "study mode": "study",
+  rest: "rest", "rest mode": "rest",
+  focus: "focus", "focus mode": "focus",
+};
+
+function detectVoiceInput(transcript: string): { command: string; displayText: string } {
+  const t = transcript.trim();
+  const tLower = t.toLowerCase();
+  for (const [hindi, cmd] of Object.entries(HINDI_COMMANDS)) {
+    if (t.includes(hindi)) return { command: cmd, displayText: `"${t}" → ${MODE_LABELS[cmd]}  ·  Hindi` };
+  }
+  if (ENGLISH_COMMANDS[tLower]) {
+    const cmd = ENGLISH_COMMANDS[tLower];
+    return { command: cmd, displayText: `"${t}" → ${MODE_LABELS[cmd]}  ·  English` };
+  }
+  const isHindi = /[\u0900-\u097F]/.test(t);
+  return { command: t, displayText: `"${t}"  ·  ${isHindi ? "Hindi" : "English"}` };
+}
+
 export default function App() {
   const [mode, setMode] = useState<Mode>("idle");
   const [messages, setMessages] = useState<Message[]>([
@@ -158,13 +184,13 @@ export default function App() {
     setTimeout(() => setShowOverlay(false), 2200);
   }, [mode]);
 
-  function sendMessage(text: string) {
+  function sendMessage(text: string, displayText?: string) {
     const trimmed = text.trim();
     if (!trimmed || isTyping || isAnalyzing) return;
 
     const userMsg: Message = {
       id: Date.now(),
-      text: trimmed,
+      text: displayText ?? trimmed,
       sender: "user",
       timestamp: new Date(),
     };
@@ -175,15 +201,15 @@ export default function App() {
 
     const lower = trimmed.toLowerCase();
     let detectedMode: Mode = "idle";
-    let responseText = "⚠ Unrecognized command. Use the quick-action buttons or type a known directive.";
+    let responseText = "Command not mapped. System ready for future expansion.";
 
-    if (lower === "study" || lower === "study mode") {
+    if (lower === "study" || lower === "study mode" || trimmed.includes("पढ़ाई")) {
       detectedMode = "study";
       responseText = MODE_CONFIG.study.response;
-    } else if (lower === "rest" || lower === "rest mode") {
+    } else if (lower === "rest" || lower === "rest mode" || trimmed.includes("आराम")) {
       detectedMode = "rest";
       responseText = MODE_CONFIG.rest.response;
-    } else if (lower === "focus" || lower === "focus mode") {
+    } else if (lower === "focus" || lower === "focus mode" || trimmed.includes("ध्यान")) {
       detectedMode = "focus";
       responseText = MODE_CONFIG.focus.response;
     }
@@ -596,9 +622,13 @@ export default function App() {
                   const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
                   if (!SR) { alert("Speech recognition is not supported in this browser."); return; }
                   const r = new SR();
-                  r.lang = "en-US";
+                  r.lang = "hi-IN";
                   setIsListening(true);
-                  r.onresult = (e) => { setIsListening(false); sendMessage(e.results[0][0].transcript.trim()); };
+                  r.onresult = (e) => {
+                    setIsListening(false);
+                    const { command, displayText } = detectVoiceInput(e.results[0][0].transcript.trim());
+                    sendMessage(command, displayText);
+                  };
                   r.onerror = () => { setIsListening(false); };
                   r.onend = () => setIsListening(false);
                   r.start();
