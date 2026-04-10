@@ -203,9 +203,18 @@ export default function App() {
   }
 
   function startListening() {
-    const SpeechRecognition =
-      (window as unknown as { SpeechRecognition?: typeof window.SpeechRecognition; webkitSpeechRecognition?: typeof window.SpeechRecognition }).SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: typeof window.SpeechRecognition }).webkitSpeechRecognition;
+    interface ISpeechRecognition extends EventTarget {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      start(): void;
+      onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null;
+      onerror: (() => void) | null;
+      onend: (() => void) | null;
+    }
+    type SpeechRecognitionCtor = new () => ISpeechRecognition;
+    const w = window as unknown as { SpeechRecognition?: SpeechRecognitionCtor; webkitSpeechRecognition?: SpeechRecognitionCtor };
+    const SpeechRecognition = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SpeechRecognition) return;
     const recognition = new SpeechRecognition();
     recognition.lang = "en-US";
@@ -213,7 +222,7 @@ export default function App() {
     recognition.maxAlternatives = 1;
     setIsListening(true);
     recognition.start();
-    recognition.onresult = (e: SpeechRecognitionEvent) => {
+    recognition.onresult = (e) => {
       const heard = e.results[0][0].transcript.trim().toLowerCase();
       setIsListening(false);
       sendMessage(heard);
