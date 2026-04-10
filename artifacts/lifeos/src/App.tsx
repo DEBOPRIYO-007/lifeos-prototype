@@ -565,7 +565,16 @@ export default function App() {
                 style={{ fontFamily: "'Inter',sans-serif" }}
               />
               <button
-                onClick={() => { alert("Mic clicked"); startListening(); }}
+                onClick={() => {
+                  const w = window as unknown as { SpeechRecognition?: new () => { lang: string; start(): void; onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null; onerror: (() => void) | null }; webkitSpeechRecognition?: new () => { lang: string; start(): void; onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null; onerror: (() => void) | null } };
+                  const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+                  if (!SR) { alert("Speech recognition is not supported in this browser."); return; }
+                  const r = new SR();
+                  r.lang = "en-US";
+                  r.onresult = (e) => alert(`You said: "${e.results[0][0].transcript}"`);
+                  r.onerror = () => alert("Could not recognize speech. Please try again.");
+                  r.start();
+                }}
                 disabled={isTyping || isListening}
                 title="Voice input"
                 className="mic-btn rounded-xl px-3.5 py-2.5 text-sm disabled:opacity-30"
