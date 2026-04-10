@@ -140,6 +140,7 @@ export default function App() {
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [showOverlay, setShowOverlay] = useState(false);
+  const [isListening, setIsListening] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const clock = useLiveClock();
   const cfg = MODE_CONFIG[mode];
@@ -199,6 +200,26 @@ export default function App() {
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Enter") { e.preventDefault(); sendMessage(input); }
+  }
+
+  function startListening() {
+    const SpeechRecognition =
+      (window as unknown as { SpeechRecognition?: typeof window.SpeechRecognition; webkitSpeechRecognition?: typeof window.SpeechRecognition }).SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: typeof window.SpeechRecognition }).webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+    const recognition = new SpeechRecognition();
+    recognition.lang = "en-US";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    setIsListening(true);
+    recognition.start();
+    recognition.onresult = (e: SpeechRecognitionEvent) => {
+      const heard = e.results[0][0].transcript.trim().toLowerCase();
+      setIsListening(false);
+      sendMessage(heard);
+    };
+    recognition.onerror = () => setIsListening(false);
+    recognition.onend = () => setIsListening(false);
   }
 
   const accentRgb = mode === "rest" ? "251,146,60" : mode === "focus" ? "167,139,250" : "34,211,238";
@@ -286,6 +307,17 @@ export default function App() {
           transform: translateY(-1px);
         }
         .send-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+        .mic-btn {
+          background: rgba(${accentRgb},0.06);
+          border: 1px solid rgba(${accentRgb},0.22);
+          transition: all 0.2s ease, background 1s ease, border-color 1s ease;
+          display: flex; align-items: center; justify-content: center;
+        }
+        .mic-btn:hover:not(:disabled) {
+          background: rgba(${accentRgb},0.14);
+          box-shadow: 0 0 14px rgba(${accentRgb},0.25);
+        }
+        .mic-btn:disabled { cursor: not-allowed; }
         .quick-btn {
           border: 1px solid rgba(${accentRgb},0.25);
           background: rgba(${accentRgb},0.04);
@@ -523,6 +555,28 @@ export default function App() {
                 className="flex-1 rounded-xl px-4 py-2.5 text-sm input-glass disabled:opacity-40"
                 style={{ fontFamily: "'Inter',sans-serif" }}
               />
+              <button
+                onClick={startListening}
+                disabled={isTyping || isListening}
+                title="Voice input"
+                className="mic-btn rounded-xl px-3.5 py-2.5 text-sm disabled:opacity-30"
+                style={{ color: accentColor }}
+              >
+                {isListening ? (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <circle cx="6" cy="12" r="3"><animate attributeName="r" values="3;5;3" dur="0.8s" repeatCount="indefinite"/></circle>
+                    <circle cx="12" cy="12" r="3"><animate attributeName="r" values="3;5;3" dur="0.8s" begin="0.2s" repeatCount="indefinite"/></circle>
+                    <circle cx="18" cy="12" r="3"><animate attributeName="r" values="3;5;3" dur="0.8s" begin="0.4s" repeatCount="indefinite"/></circle>
+                  </svg>
+                ) : (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="9" y="2" width="6" height="11" rx="3"/>
+                    <path d="M5 10a7 7 0 0 0 14 0"/>
+                    <line x1="12" y1="19" x2="12" y2="22"/>
+                    <line x1="8" y1="22" x2="16" y2="22"/>
+                  </svg>
+                )}
+              </button>
               <button
                 onClick={() => sendMessage(input)}
                 disabled={isTyping || !input.trim()}
