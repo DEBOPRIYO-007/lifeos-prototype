@@ -659,8 +659,17 @@ export default function App() {
                   setIsListening(true);
                   r.onresult = (e) => {
                     setIsListening(false);
-                    const { command, displayText } = detectVoiceInput(e.results[0][0].transcript.trim());
-                    sendMessage(command, displayText);
+                    const transcript = e.results[0][0].transcript.trim();
+                    const text = transcript.toLowerCase();
+                    if (text.includes("study") || transcript.includes("पढ़ाई")) {
+                      sendMessage("study", `"${transcript}" → Study Mode  ·  ${/[\u0900-\u097F]/.test(transcript) ? "Hindi" : "English"}`);
+                    } else if (text.includes("rest") || text.includes("relax") || transcript.includes("आराम")) {
+                      sendMessage("rest", `"${transcript}" → Rest Mode  ·  ${/[\u0900-\u097F]/.test(transcript) ? "Hindi" : "English"}`);
+                    } else if (text.includes("focus") || transcript.includes("ध्यान")) {
+                      sendMessage("focus", `"${transcript}" → Focus Mode  ·  ${/[\u0900-\u097F]/.test(transcript) ? "Hindi" : "English"}`);
+                    } else {
+                      sendMessage(transcript, `"${transcript}"  ·  ${/[\u0900-\u097F]/.test(transcript) ? "Hindi" : "English"}`);
+                    }
                   };
                   r.onerror = () => { setIsListening(false); };
                   r.onend = () => setIsListening(false);
