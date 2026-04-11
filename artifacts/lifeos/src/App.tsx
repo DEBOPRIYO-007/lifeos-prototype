@@ -246,8 +246,18 @@ export default function App() {
     const lower = trimmed.toLowerCase();
     let detectedMode: Mode = "idle";
     let responseText = "";
+    let intentText = "";
 
-    if (lower.includes("study") || lower.includes("start study") || lower.includes("begin study") || trimmed.includes("पढ़ाई")) {
+    if (lower.includes("tired") || lower.includes("exhausted") || lower.includes("sleepy") || lower.includes("need a break") || lower.includes("need rest")) {
+      detectedMode = "rest";
+      intentText = "Fatigue detected. Activating Rest Mode.";
+    } else if (lower.includes("want to study") || lower.includes("need to study") || lower.includes("time to study") || lower.includes("let me study") || lower.includes("going to study")) {
+      detectedMode = "study";
+      intentText = "Study intent detected. Activating Study Mode.";
+    } else if (lower.includes("need focus") || lower.includes("need to focus") || lower.includes("want to focus") || lower.includes("losing focus") || lower.includes("can't focus") || lower.includes("cannot focus")) {
+      detectedMode = "focus";
+      intentText = "Focus intent detected. Activating Focus Mode.";
+    } else if (lower.includes("study") || lower.includes("start study") || lower.includes("begin study") || trimmed.includes("पढ़ाई")) {
       detectedMode = "study";
     } else if (lower.includes("rest") || lower.includes("relax") || lower.includes("take rest") || trimmed.includes("आराम")) {
       detectedMode = "rest";
@@ -259,11 +269,11 @@ export default function App() {
       if (detectedMode === mode) {
         responseText = `✔ ${MODE_CONFIG[detectedMode].label} Already Active.`;
       } else if (mode !== "idle") {
-        responseText = `⚡ Switching: ${MODE_CONFIG[mode].label} → ${MODE_CONFIG[detectedMode].label}.`;
+        responseText = intentText || `⚡ Switching: ${MODE_CONFIG[mode].label} → ${MODE_CONFIG[detectedMode].label}.`;
         setLastMode(mode);
         activateMode(detectedMode);
       } else {
-        responseText = MODE_CONFIG[detectedMode].response;
+        responseText = intentText || MODE_CONFIG[detectedMode].response;
         activateMode(detectedMode);
       }
     } else {
