@@ -655,7 +655,7 @@ export default function App() {
                   const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
                   if (!SR) { alert("Speech recognition is not supported in this browser."); return; }
                   const r = new SR();
-                  r.lang = "hi-IN";
+                  r.lang = "en-US";
                   setIsListening(true);
                   r.onresult = (e) => {
                     setIsListening(false);
