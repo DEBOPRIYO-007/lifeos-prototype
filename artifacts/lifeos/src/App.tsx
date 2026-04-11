@@ -159,6 +159,8 @@ function getAIResponse(input: string): string {
     return "◈ Systems primed. Select a mode to initialize.";
   if (lower.includes("stop") || lower.includes("exit") || lower.includes("quit") || lower.includes("end"))
     return "◈ Directive noted. Sustaining ambient standby.";
+  if (lower.includes("what can you do") || lower.includes("capabilities") || lower.includes("what do you do") || lower.includes("what are your"))
+    return "◈ I control modes: Study · Rest · Focus. More capabilities coming soon.";
 
   const fallbacks = [
     "◈ Input logged. Command not in active registry.",
@@ -200,6 +202,7 @@ export default function App() {
   const [showOverlay, setShowOverlay] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState<"en-US" | "hi-IN">("en-US");
+  const [lastMode, setLastMode] = useState<Mode | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const clock = useLiveClock();
   const cfg = MODE_CONFIG[mode];
@@ -237,18 +240,26 @@ export default function App() {
 
     if (lower.includes("study") || lower.includes("start study") || lower.includes("begin study") || trimmed.includes("पढ़ाई")) {
       detectedMode = "study";
-      responseText = MODE_CONFIG.study.response;
     } else if (lower.includes("rest") || lower.includes("relax") || lower.includes("take rest") || trimmed.includes("आराम")) {
       detectedMode = "rest";
-      responseText = MODE_CONFIG.rest.response;
     } else if (lower.includes("focus") || lower.includes("deep focus") || trimmed.includes("ध्यान")) {
       detectedMode = "focus";
-      responseText = MODE_CONFIG.focus.response;
+    }
+
+    if (detectedMode !== "idle") {
+      if (detectedMode === mode) {
+        responseText = `◈ ${MODE_CONFIG[detectedMode].label} already active.`;
+      } else if (mode !== "idle") {
+        responseText = `◈ Switching from ${MODE_CONFIG[mode].label} to ${MODE_CONFIG[detectedMode].label}.`;
+        setLastMode(mode);
+        activateMode(detectedMode);
+      } else {
+        responseText = MODE_CONFIG[detectedMode].response;
+        activateMode(detectedMode);
+      }
     } else {
       responseText = getAIResponse(trimmed);
     }
-
-    if (detectedMode !== "idle") activateMode(detectedMode);
 
     setTimeout(() => {
       setIsAnalyzing(false);
@@ -542,6 +553,14 @@ export default function App() {
                 {cfg.label}
               </span>
             </div>
+            {lastMode && (
+              <span
+                className="text-[11px] accent-text"
+                style={{ fontFamily: "'JetBrains Mono',monospace", opacity: 0.5 }}
+              >
+                Last: {MODE_CONFIG[lastMode].label}
+              </span>
+            )}
             <span
               className="text-[11px] accent-text"
               style={{ fontFamily: "'JetBrains Mono',monospace" }}
