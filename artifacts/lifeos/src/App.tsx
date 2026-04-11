@@ -199,6 +199,7 @@ export default function App() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [showOverlay, setShowOverlay] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [selectedLanguage, setSelectedLanguage] = useState<"en-US" | "hi-IN">("en-US");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const clock = useLiveClock();
   const cfg = MODE_CONFIG[mode];
@@ -639,6 +640,20 @@ export default function App() {
             )}
 
             <div className="flex gap-2">
+              <button
+                onClick={() => setSelectedLanguage((l) => l === "en-US" ? "hi-IN" : "en-US")}
+                title="Toggle language"
+                className="rounded-xl px-3 py-2.5 text-xs font-semibold tracking-widest"
+                style={{
+                  background: `rgba(${accentRgb},0.08)`,
+                  border: `1px solid rgba(${accentRgb},0.25)`,
+                  color: accentColor,
+                  letterSpacing: "0.08em",
+                  minWidth: "62px",
+                }}
+              >
+                {selectedLanguage === "en-US" ? "EN" : "HI"}
+              </button>
               <input
                 type="text"
                 value={input}
@@ -655,7 +670,7 @@ export default function App() {
                   const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
                   if (!SR) { alert("Speech recognition is not supported in this browser."); return; }
                   const r = new SR();
-                  r.lang = "en-US";
+                  r.lang = selectedLanguage;
                   setIsListening(true);
                   r.onresult = (e) => {
                     setIsListening(false);
