@@ -159,8 +159,8 @@ function getAIResponse(input: string): string {
     return "◈ Systems primed. Select a mode to initialize.";
   if (lower.includes("stop") || lower.includes("exit") || lower.includes("quit") || lower.includes("end"))
     return "◈ Directive noted. Sustaining ambient standby.";
-  if (lower.includes("what can you do") || lower.includes("capabilities") || lower.includes("what do you do") || lower.includes("what are your"))
-    return "◈ I control modes: Study · Rest · Focus. More capabilities coming soon.";
+  if (lower.includes("what can you do") || lower.includes("capabilities") || lower.includes("what do you do") || lower.includes("what are your") || lower === "help" || lower.includes("features"))
+    return "◈ I can control Study, Rest, and Focus modes using voice in multiple languages. More capabilities are being developed.";
 
   const fallbacks = [
     "◈ Command received. Expanding capability.",
