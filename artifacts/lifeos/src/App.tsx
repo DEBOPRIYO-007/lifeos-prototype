@@ -163,11 +163,11 @@ function getAIResponse(input: string): string {
     return "◈ I can control Study, Rest, and Focus modes using voice in multiple languages. More capabilities are being developed.";
 
   const fallbacks = [
-    "◈ Command received. Expanding capability.",
-    "◈ Input logged. System evolving.",
-    "◈ Signal acquired. Processing parameters.",
-    "◈ Directive noted. Capabilities expanding.",
-    "◈ Input received. Module learning engaged.",
+    "◈ Input logged. Command not in active registry.",
+    "◈ Signal acquired. No directive match found.",
+    "◈ Input received. Expanding command registry.",
+    "◈ Directive noted. System evolving.",
+    "◈ Command logged. Module update pending.",
   ];
   return fallbacks[Math.floor(Math.random() * fallbacks.length)];
 }
@@ -255,9 +255,9 @@ export default function App() {
 
     if (detectedMode !== "idle") {
       if (detectedMode === mode) {
-        responseText = `◈ ${MODE_CONFIG[detectedMode].label} already active.`;
+        responseText = `✔ ${MODE_CONFIG[detectedMode].label} Already Active.`;
       } else if (mode !== "idle") {
-        responseText = `◈ Switching from ${MODE_CONFIG[mode].label} to ${MODE_CONFIG[detectedMode].label}.`;
+        responseText = `⚡ Switching: ${MODE_CONFIG[mode].label} → ${MODE_CONFIG[detectedMode].label}.`;
         setLastMode(mode);
         activateMode(detectedMode);
       } else {
@@ -700,7 +700,10 @@ export default function App() {
                 onClick={() => {
                   const w = window as unknown as { SpeechRecognition?: new () => { lang: string; start(): void; onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null; onerror: (() => void) | null; onend: (() => void) | null }; webkitSpeechRecognition?: new () => { lang: string; start(): void; onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null; onerror: (() => void) | null; onend: (() => void) | null } };
                   const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
-                  if (!SR) { alert("Speech recognition is not supported in this browser."); return; }
+                  if (!SR) {
+                    setMessages((prev) => [...prev, { id: Date.now(), text: "◈ Voice recognition not supported in this browser.", sender: "ai" as const, timestamp: new Date() }]);
+                    return;
+                  }
                   const r = new SR();
                   r.lang = selectedLanguage;
                   setIsListening(true);
@@ -709,13 +712,13 @@ export default function App() {
                     const transcript = e.results[0][0].transcript.trim();
                     const text = transcript.toLowerCase();
                     if (text.includes("study") || transcript.includes("पढ़ाई")) {
-                      sendMessage("study", `"${transcript}" → Study Mode  ·  ${/[\u0900-\u097F]/.test(transcript) ? "Hindi" : "English"}`);
+                      sendMessage("study", `You: ${transcript}`);
                     } else if (text.includes("rest") || text.includes("relax") || transcript.includes("आराम")) {
-                      sendMessage("rest", `"${transcript}" → Rest Mode  ·  ${/[\u0900-\u097F]/.test(transcript) ? "Hindi" : "English"}`);
+                      sendMessage("rest", `You: ${transcript}`);
                     } else if (text.includes("focus") || transcript.includes("ध्यान")) {
-                      sendMessage("focus", `"${transcript}" → Focus Mode  ·  ${/[\u0900-\u097F]/.test(transcript) ? "Hindi" : "English"}`);
+                      sendMessage("focus", `You: ${transcript}`);
                     } else {
-                      sendMessage(transcript, `"${transcript}"  ·  ${/[\u0900-\u097F]/.test(transcript) ? "Hindi" : "English"}`);
+                      sendMessage(transcript, `You: ${transcript}`);
                     }
                   };
                   r.onerror = () => { setIsListening(false); };
