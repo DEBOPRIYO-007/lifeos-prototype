@@ -163,11 +163,11 @@ function getAIResponse(input: string): string {
     return "◈ I control modes: Study · Rest · Focus. More capabilities coming soon.";
 
   const fallbacks = [
-    "◈ Input logged. Command not in active registry.",
-    "◈ Signal received. Expanding command database.",
-    "◈ Pattern noted. Future module pending.",
-    "◈ Unresolved directive. System flagged for update.",
-    "◈ Command acknowledged. Mapping incomplete.",
+    "◈ Command received. Expanding capability.",
+    "◈ Input logged. System evolving.",
+    "◈ Signal acquired. Processing parameters.",
+    "◈ Directive noted. Capabilities expanding.",
+    "◈ Input received. Module learning engaged.",
   ];
   return fallbacks[Math.floor(Math.random() * fallbacks.length)];
 }
@@ -188,14 +188,7 @@ function detectVoiceInput(transcript: string): { command: string; displayText: s
 
 export default function App() {
   const [mode, setMode] = useState<Mode>("idle");
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 0,
-      text: "LifeOS v2.0 online. All systems operational. How can I assist you?",
-      sender: "ai",
-      timestamp: new Date(),
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -210,6 +203,20 @@ export default function App() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
+
+  useEffect(() => {
+    const lines = [
+      "◈ Initializing LifeOS...",
+      "◈ Voice System Ready.",
+      "◈ Awaiting Command...",
+    ];
+    const timers = lines.map((text, i) =>
+      setTimeout(() => {
+        setMessages((prev) => [...prev, { id: -(i + 1), text, sender: "ai" as const, timestamp: new Date() }]);
+      }, i * 750)
+    );
+    return () => timers.forEach(clearTimeout);
+  }, []);
 
   const activateMode = useCallback((newMode: Mode) => {
     if (newMode === mode) return;
@@ -540,7 +547,13 @@ export default function App() {
           </p>
         </div>
 
-        <div className="rounded-2xl container-glass overflow-hidden relative">
+        <div
+          className="rounded-2xl container-glass overflow-hidden relative"
+          style={{
+            boxShadow: `0 0 48px rgba(${accentRgb},0.10), 0 0 1px rgba(${accentRgb},0.2)`,
+            transition: "box-shadow 1s ease",
+          }}
+        >
           <div
             className="sysbar flex items-center justify-between px-5 py-2.5"
           >
