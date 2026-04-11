@@ -210,12 +210,14 @@ export default function App() {
       "◈ Voice System Ready.",
       "◈ Awaiting Command...",
     ];
+    setMessages([]);
+    const base = Date.now();
     const timers = lines.map((text, i) =>
       setTimeout(() => {
-        setMessages((prev) => [...prev, { id: -(i + 1), text, sender: "ai" as const, timestamp: new Date() }]);
+        setMessages((prev) => [...prev, { id: base + i, text, sender: "ai" as const, timestamp: new Date() }]);
       }, i * 750)
     );
-    return () => timers.forEach(clearTimeout);
+    return () => { timers.forEach(clearTimeout); setMessages([]); };
   }, []);
 
   const activateMode = useCallback((newMode: Mode) => {
